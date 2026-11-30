@@ -514,17 +514,19 @@ function loadSheetData(mode, keepBrand){
     (aoa[1]||[]).forEach((c,i)=>{ const m=/^\s*down\s*(\d+(?:\.\d+)?)\s*%/i.exec(String(c||"")); if(m){ const v=+m[1]; if(want.includes(v)&&pos[v]==null) pos[v]=i; } });
     DOWNS=want.map((v,k)=>({pct:v+"%",start:pos[v]!=null?pos[v]:DOWNS_SETS.lockdown[k].start}));
   }
-  if(mode==="lockdownnew"){ // LockDown (new): เอาแค่ 2 ก้อนแรกของชีตตามตำแหน่ง (ก้อนที่ 1 = ดาวน์ 0-5% · ก้อนที่ 2 = ดาวน์ 10%)
-    // ป้าย % อ่านจากหัวคอลัมน์ "Down N%" ของก้อนนั้น (พิมพ์ 0% หรือ 5% ในชีตก็ขึ้นตามนั้น) ถ้าอ่านหัวไม่เจอใช้ค่าเริ่มต้น 5% / 10%
-    DOWNS=DOWNS_SETS.lockdownnew.map(d=>{
-      const m=/^\s*down\s*(\d+(?:\.\d+)?)\s*%/i.exec(String((aoa[1]||[])[d.start]||""));
-      return {pct:m?m[1]+"%":d.pct, start:d.start};
-    });
-  }
+  if(mode==="lockdownnew") DOWNS=DOWNS_SETS.lockdownnew; // LockDown (new): 2 ก้อนแรกของชีต ตามตำแหน่ง (F และ O)
   if(mode==="promotion"){ // อ่าน "Down N%" จากแถวหัวตาราง (แถว 2) ให้ตรงกับชีตเสมอ
     const found=[]; (aoa[1]||[]).forEach((c,i)=>{ const m=/^\s*down\s*(\d+(?:\.\d+)?)\s*%/i.exec(String(c||"")); if(m) found.push({pct:m[1]+"%",start:i}); });
     DOWNS=found.length?found:DOWNS_SETS.promotion;
   }
+  // ป้ายดาวน์ทุกโหมด = ข้อความทั้งหมดของเซลล์หัวคอลัมน์แถว 2 ของก้อนนั้น (F2, O2, X2, AG2, AP2) — พิมพ์อะไรในเซลล์ก็ขึ้นตามนั้น
+  // ถ้าเซลล์ว่างใช้ค่าเริ่มต้นของโหมด · ถ้าเซลล์เป็นตัวเลขเปอร์เซ็นต์ (เช่นพิมพ์ 5% ในชีตแล้วถูกเก็บเป็น 0.05) แปลงกลับเป็น "5%"
+  DOWNS=DOWNS.map(d=>{
+    let v=(aoa[1]||[])[d.start];
+    if(typeof v==="number") v=(v>0&&v<=1?Math.round(v*10000)/100:v)+"%";
+    v=v==null?"":String(v).trim();
+    return {pct:v||d.pct, start:d.start};
+  });
   const body=aoa.slice(HEADER_ROWS).filter(r=>r&&String(r[0]||"").trim());
   ROWS=body.map(r=>({
     name:String(r[0]).trim(), price:r[1],
@@ -755,7 +757,7 @@ function variantRow(x){
   const spec=specPart(x.name);
   const short=baseName(x.name).replace(new RegExp("^"+x.brand+"\\s*","i"),"");
   let yod=`<div class="v-cell yod">`; DOWNS.forEach(d=>yod+=`<div>${fmt(x.raw[d.start+1])}</div>`); yod+=`</div>`;
-  let down=`<div class="v-cell down">`; DOWNS.forEach(d=>down+=`<div class="drow"><span class="dp">${d.pct}</span><span class="dv">${fmt(x.raw[d.start])}</span></div>`); down+=`</div>`;
+  let down=`<div class="v-cell down">`; DOWNS.forEach(d=>down+=`<div class="drow"><span class="dp">${String(d.pct).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}</span><span class="dv">${fmt(x.raw[d.start])}</span></div>`); down+=`</div>`;
   let terms=""; TERMS.forEach(t=>{let c=`<div class="v-cell term">`;DOWNS.forEach(d=>c+=`<div class="tv">${fmtTerm(x.raw[d.start+t.o])}</div>`);c+=`</div>`;terms+=c;});
   return `<div class="variant">
     <div class="v-name"><div class="brand">${x.brand}</div><div class="n"${(()=>{const fs=fitNameFs(short||x.brand);return fs<NAME_FS?` style="font-size:${fs}px"`:"";})()}>${short||x.brand}</div>${spec?`<div class="spec">${spec}</div>`:""}</div>
