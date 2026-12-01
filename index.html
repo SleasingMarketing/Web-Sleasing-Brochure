@@ -180,6 +180,9 @@
   .hdr .modes .chip[data-mode="lockdown"]:hover,.hdr .modes .chip[data-mode="lockdownnew"]:hover{color:#374151;opacity:1}
   .hdr .modes .chip[data-mode="lockdown"].active,.hdr .modes .chip[data-mode="lockdownnew"].active{opacity:1}
   .hdr .modes .chip[data-mode="lockdownnew"]{white-space:nowrap;padding-left:12px;padding-right:12px}
+  .hdr .modes .chip[data-mode^="ais"]{color:#063300;opacity:.9;white-space:nowrap;padding-left:8px;padding-right:8px;font-size:13.5px;font-weight:700}
+  .hdr .modes .chip[data-mode^="ais"]:hover{color:#063300;opacity:1}
+  .hdr .modes .chip[data-mode^="ais"].active{opacity:1}
   .hbtn{cursor:pointer;background:#1763ff;color:#fff;border-color:#1763ff;font-family:inherit}
   .hbtn:hover{background:#0f4fd1}
   .hbtn.alt{background:#fff;color:#1763ff}
@@ -209,6 +212,8 @@
       <button class="chip" data-mode="gaijinnovat" style="--c:#a41c35">AlienNoVat</button>
       <button class="chip" data-mode="lockdown" style="--c:#d1d5db">LockDown</button>
       <button class="chip" data-mode="lockdownnew" style="--c:#d1d5db">LockDown (new)</button>
+      <button class="chip" data-mode="aisvat" style="--c:#12ff00">AIS(Vat1%)</button>
+      <button class="chip" data-mode="aislockdown" style="--c:#12ff00">AIS(LockDown1%)</button>
     </div>
   </div>
   <div class="hrow" id="ldRow" style="display:none"><span class="hl">ไฟล์โปร:</span><label class="hpill hbtn alt" style="cursor:pointer">📂 เลือกไฟล์ LockDown (.xlsx)<input type="file" id="ldInput" accept=".xlsx,.xls" hidden></label><span class="hstatus" id="ldName" style="margin:0"></span></div>
@@ -271,6 +276,8 @@ const DOWNS_SETS={
   lockdown:[{pct:"5%",start:5},{pct:"10%",start:14},{pct:"15%",start:23}],
   // LockDown (new): 2 ก้อนแรกของชีต = ดาวน์ 0-5% (คอลัมน์ F) และ 10% (คอลัมน์ O)
   lockdownnew:[{pct:"5%",start:5},{pct:"10%",start:14}],
+  aisvat:[{pct:"15%",start:5},{pct:"20%",start:14},{pct:"25%",start:23},{pct:"35%",start:32},{pct:"40%",start:41}], // AIS(Vat1%): เหมือนหน้า Vat (ป้ายอ่านจาก F2,O2,X2,AG2,AP2)
+  aislockdown:[{pct:"5%",start:5},{pct:"10%",start:14}], // AIS(LockDown1%): เหมือน LockDown (new)
   gaijinnovat:[{pct:"20%",start:5},{pct:"25%",start:14},{pct:"30%",start:23},{pct:"35%",start:32},{pct:"40%",start:41}],
 };
 let DOWNS=DOWNS_SETS.vat;
@@ -443,11 +450,18 @@ initThemeControls();
 // Vat   = ชีต 2 "Detail Price"
 // NoVat = ชีต 3 "Detail Price NoVat"
 const SHEET_NAMES={vat:"Detail Price", novat:"Detail Price NoVat", gaijin:"Gaijin Detail Price", gaijinnovat:"Gaijin Detail Price NoVat", promotion:"Promotion"};
-const isLD=m=>m==="lockdown"||m==="lockdownnew"; // โหมดตระกูล LockDown (ใช้ธีม/โลโก้/ปุ่มเลือกไฟล์ร่วมกัน)
+const isLD=m=>m==="lockdown"||m==="lockdownnew";
+const isAIS=m=>m==="aisvat"||m==="aislockdown";
+const isLDLook=m=>isLD(m)||m==="aislockdown"; // หน้าตาแบบ LockDown (โลโก้ + ป้าย) — LockDown ทั้งเก่า/new และ AIS(LockDown1%)
+// ชีต AIS: Google Sheet ที่ "เผยแพร่ทางเว็บ" (pubhtml) — อ่านเป็น CSV ผ่าน /pub?output=csv ; AIS_GID = gid ของแต่ละแท็บ
+const AIS_PUB="https://docs.google.com/spreadsheets/d/e/2PACX-1vRVzhwwWQrZkYvNrvMY2wmATJIT7rZ46SYhnDPtVYfTxEuzsou6cARs0cFYxHChkg/pub";
+const AIS_GID={aisvat:"744062769", aislockdown:"831541381"}; // AIS Detail Price / AIS Promotion
+const AIS_WS={}; let AIS_TOK=0; // AIS_WS = worksheet ที่โหลดแล้วของแต่ละโหมด (แคชไว้ ไม่ต้องโหลดซ้ำ) // โหมดตระกูล LockDown (ใช้ธีม/โลโก้/ปุ่มเลือกไฟล์ร่วมกัน)
 let WB=null, PRICE_MODE="vat", LD_WB=null; // LD_WB = ไฟล์ LockDown ที่เลือกจากภายนอก
 
 function findSheet(wb,re){ if(!wb) return null; const n=wb.SheetNames.find(x=>re.test(x)); return n?wb.Sheets[n]:null; }
 function getSheet(mode){
+  if(isAIS(mode)) return AIS_WS[mode]||null;
   if(isLD(mode)){ // LockDown (เดิม + new) ใช้ชีตเดียวกัน: ชื่อ "Promotion" (ไม่เจอลองหาชื่อ LockDown) จากไฟล์ที่เลือกเอง · ถ้าไม่ได้เลือกไฟล์ ใช้จากไฟล์ราคาหลัก
     const src=LD_WB||WB; // ไม่เอาชีตแรกมาแทน เพราะในไฟล์นี้ชีตแรกคือ Product Price
     return findSheet(src,/^\s*promotion\s*$/i) || findSheet(src,/lock\s*down/i);
@@ -465,7 +479,7 @@ function readRate(ws){
   return c&&typeof c.v==="number"?c.v:null;
 }
 function fmtRate(){ return +(INSTALLMENT_RATE*100).toFixed(4); } // กัน 1.1500000000000001
-function modeLabel(){ return PRICE_MODE==="lockdown"?"LockDown":PRICE_MODE==="lockdownnew"?"LockDown (new)":PRICE_MODE==="novat"?"NoVat":PRICE_MODE==="gaijin"?"Gaijin":PRICE_MODE==="gaijinnovat"?"Gaijin NoVat":PRICE_MODE==="promotion"?"Promotion":"Vat"; }
+function modeLabel(){ return PRICE_MODE==="aisvat"?"AIS (Vat 1%)":PRICE_MODE==="aislockdown"?"AIS (LockDown 1%)":PRICE_MODE==="lockdown"?"LockDown":PRICE_MODE==="lockdownnew"?"LockDown (new)":PRICE_MODE==="novat"?"NoVat":PRICE_MODE==="gaijin"?"Gaijin":PRICE_MODE==="gaijinnovat"?"Gaijin NoVat":PRICE_MODE==="promotion"?"Promotion":"Vat"; }
 // ป้ายบนหัวตารางในโบรชัวร์: ชีต Gaijin ใช้สูตรแบบ Vat จึงแสดง "Vat" (เปลี่ยนเป็น "Gaijin" ได้ที่นี่)
 function pillLabel(){ return (PRICE_MODE==="novat"||PRICE_MODE==="gaijinnovat")?"NoVat":"Vat"; }
 function syncModeButtons(){
@@ -483,7 +497,9 @@ const LAYOUTS={
   gaijinnovat:{preset:"pink",  spec:"#a41c35"},
   promotion:  {preset:"blue",  spec:"#1763ff"},
   lockdown:   {preset:"gray",  spec:"#6d28d9", thead:"#3707aa"}, // thead = สีแถบหัวตาราง (ทับสีของธีม)
-  lockdownnew:{preset:"gray",  spec:"#6d28d9", thead:"#3707aa"}  // สีเหมือน LockDown เดิมทุกอย่าง
+  lockdownnew:{preset:"gray",  spec:"#6d28d9", thead:"#3707aa"}, // สีเหมือน LockDown เดิมทุกอย่าง
+  aisvat:     {preset:"blue",  spec:"#1763ff"},                  // AIS(Vat1%): เหมือนหน้า Vat
+  aislockdown:{preset:"gray",  spec:"#6d28d9", thead:"#3707aa"}  // AIS(LockDown1%): เหมือน LockDown (new)
 };
 function applyLayout(mode){
   const L=LAYOUTS[mode]||LAYOUTS.vat;
@@ -503,6 +519,7 @@ function loadSheetData(mode, keepBrand){
   const ws=getSheet(mode);
   const rate=readRate(ws);
   if(rate!=null) INSTALLMENT_RATE=rate;
+  else if(isAIS(mode)) INSTALLMENT_RATE=0.01; // AIS: A1 ว่างให้ถือเป็น 1%
   else{ // ชีตนี้ไม่มีอัตราที่ A1 -> ใช้อัตราของชีต Vat แทน
     const r2=readRate(getSheet("vat")); if(r2!=null) INSTALLMENT_RATE=r2;
   }
@@ -543,8 +560,25 @@ function loadSheetData(mode, keepBrand){
   render();
 }
 
+async function setAisMode(mode){ // ปุ่ม AIS: โหลด CSV จากชีตที่เผยแพร่ครั้งแรกที่กด แล้วแคชไว้
+  const tok=++AIS_TOK;
+  if(!AIS_WS[mode]){
+    $("status").textContent="กำลังโหลดข้อมูล "+(mode==="aisvat"?"AIS (Vat 1%)":"AIS (LockDown 1%)")+" จาก Google Sheet …";
+    try{ AIS_WS[mode]=await loadAisSheet(mode); }
+    catch(e){
+      if(tok===AIS_TOK) $("status").textContent="โหลดข้อมูล AIS ไม่สำเร็จ ("+e.message+") — ยังใช้หน้าเดิมอยู่";
+      return;
+    }
+  }
+  if(tok!==AIS_TOK) return; // ระหว่างโหลดผู้ใช้กดปุ่มอื่นไปแล้ว
+  PRICE_MODE=mode; syncModeButtons();
+  loadSheetData(mode,true);
+  $("status").textContent+=" · แหล่งข้อมูล: Google Sheet (AIS)";
+}
 function setMode(mode){
   if(mode===PRICE_MODE) return;
+  if(isAIS(mode)){ setAisMode(mode); return; }
+  ++AIS_TOK; // ยกเลิกการโหลด AIS ที่ค้างอยู่ (ถ้ามี)
   if(isLD(mode)){
     if(!getSheet(mode)){
       PRICE_MODE=mode; syncModeButtons();
@@ -796,7 +830,7 @@ function pageHTML(cardsHTML, updStr, lineH, brand){
     </div>
     ${logoImgHTML(brand)}
     <div class="thead">
-      <div class="badges${isLD(PRICE_MODE)?" ld":""}">${isLD(PRICE_MODE)?`<img class="ld-logo" src="${LOCKDOWN_LOGO}" alt="LockDown">`:""}<span class="pill tax ${pillLabel()==="NoVat"?"novat":"vat"}">${pillLabel()}</span><span class="pill">*${fmtRate()}%</span><span class="pill ins">รวมประกัน</span></div>
+      <div class="badges${isLDLook(PRICE_MODE)?" ld":""}">${isLDLook(PRICE_MODE)?`<img class="ld-logo" src="${LOCKDOWN_LOGO}" alt="LockDown">`:""}<span class="pill tax ${pillLabel()==="NoVat"?"novat":"vat"}">${pillLabel()}</span><span class="pill">*${fmtRate()}%</span><span class="pill ins">รวมประกัน</span></div>
       <div></div><div>ราคา</div><div>ยอดจัด</div><div>ดาวน์</div>
       ${TERMS.map(t=>`<div>${t.l}</div>`).join("")}
     </div>
@@ -969,6 +1003,16 @@ function gCell(v){ // CSV เป็นข้อความที่จัดร
   if(/^-?\d+(\.\d+)?%$/.test(v)) return parseFloat(v)/100;
   if(/^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$/.test(v)) return Number(v.replace(/,/g,""));
   return v;
+}
+async function loadAisSheet(mode){
+  const u=AIS_PUB+"?gid="+AIS_GID[mode]+"&single=true&output=csv";
+  const res=await fetch(u,{cache:"no-cache"});
+  if(!res.ok) throw new Error("HTTP "+res.status+" (ตรวจว่าเผยแพร่ชีต AIS ทางเว็บแล้ว)");
+  const txt=await res.text();
+  if(/^\s*</.test(txt)) throw new Error("Google ไม่ส่ง CSV กลับมา (ตรวจว่า Publish to web ของแท็บนี้เปิดอยู่)");
+  const aoa=csvParse(txt).map(r=>r.map(gCell));
+  if(aoa.length<3) throw new Error("ชีต AIS ว่างหรือมีไม่ถึง 3 แถว");
+  return XLSX.utils.aoa_to_sheet(aoa);
 }
 async function loadGoogleSheet(){
   const wb=XLSX.utils.book_new();
