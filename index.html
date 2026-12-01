@@ -661,17 +661,19 @@ $("imgInput").addEventListener("change",async(e)=>{
 const BG_CODES={honor:"3am2",huawei:"4am2",infinix:"6am2",nubia:"7am2",realme:"5am2",samsung:"2am2",
   tecno:"1am2",redmi:"8am2",xiaomi:"9am2",oppo:"10am2",vivo:"11am2",iqoo:"12am2"};
 let BG_FILES={}; // ชื่อไฟล์ (ตัดนามสกุล/เว้นวรรค/ตัวพิมพ์) -> blob url
+let BG_TEMPLATE_AIS2=null; // พื้นหลังเฉพาะหน้า AIS(Vat1%): bg/AIS-Lay-Out-Template2 (ถ้าไม่มี ใช้ Lay-Out-Template ปกติ)
 let BG_TEMPLATE_AIS=null; // พื้นหลังเฉพาะหน้า AIS ทั้งสอง: bg/AIS-Lay-Out-Template (ถ้าไม่มีไฟล์นี้ จะใช้ Lay-Out-Template ปกติแทน)
 let BG_TEMPLATE=null; // พื้นหลังกลางไฟล์เดียว "Lay-Out-Template" ใช้กับทุกแบรนด์
 let LOGOS={};         // แบรนด์ (ตัวพิมพ์เล็ก) -> url ไฟล์ <แบรนด์>-logo.png
 const bgNorm=t=>String(t).replace(/\.[^.]+$/,"").toLowerCase().replace(/[\s_\-]+/g,"");
 function setBgFiles(files){
   Object.values(BG_FILES).forEach(u=>URL.revokeObjectURL(u));
-  BG_FILES={}; LOGOS={}; BG_TEMPLATE=null; BG_TEMPLATE_AIS=null;
+  BG_FILES={}; LOGOS={}; BG_TEMPLATE=null; BG_TEMPLATE_AIS=null; BG_TEMPLATE_AIS2=null;
   [...files].forEach(f=>{
     if(!/\.(png|jpe?g|webp|avif)$/i.test(f.name)) return;
     const url=URL.createObjectURL(f), st=bgNorm(f.name);
-    if(st==="aislayouttemplate") BG_TEMPLATE_AIS=url;          // AIS-Lay-Out-Template
+    if(st==="aislayouttemplate2") BG_TEMPLATE_AIS2=url;        // AIS-Lay-Out-Template2 (หน้า AIS Vat)
+    else if(st==="aislayouttemplate") BG_TEMPLATE_AIS=url;          // AIS-Lay-Out-Template
     else if(st==="layouttemplate") BG_TEMPLATE=url;                 // Lay-Out-Template
     else if(/.+logo$/.test(st)) LOGOS[st.slice(0,-4)]=url;      // honor-logo -> honor
     else BG_FILES[st]=url;
@@ -705,7 +707,8 @@ function readBgMap(wb){
 }
 function bgWanted(brand){ return BG_SHEET_MAP[bgKey(brand)]||null; }
 function bgForBrand(brand){
-  if(isAIS(PRICE_MODE)&&BG_TEMPLATE_AIS) return BG_TEMPLATE_AIS; // หน้า AIS ใช้พื้นหลัง AIS-Lay-Out-Template
+  if(PRICE_MODE==="aislockdown"&&BG_TEMPLATE_AIS) return BG_TEMPLATE_AIS;  // AIS(LockDown1%) ใช้ AIS-Lay-Out-Template
+  if(PRICE_MODE==="aisvat"&&BG_TEMPLATE_AIS2) return BG_TEMPLATE_AIS2;      // AIS(Vat1%) ใช้ AIS-Lay-Out-Template2
   if(BG_TEMPLATE) return BG_TEMPLATE; // มีไฟล์พื้นหลังกลาง -> ใช้ไฟล์เดียวกับทุกแบรนด์
   if(!brand||!Object.keys(BG_FILES).length) return null;
   const key=bgKey(brand);
@@ -914,6 +917,11 @@ async function resolveTemplate(){ // ไฟล์พื้นหลังกล�
   for(const dir of ["bg/",""]) for(const n of an) for(const ext of ASSET_EXT) ac.push(dir+n+"."+ext);
   const ar=await Promise.all(ac.map(probeImg)); const ak=ar.findIndex(r=>r);
   if(ak>=0) BG_TEMPLATE_AIS=encodeURI(ac[ak]);
+  // พื้นหลังหน้า AIS(Vat1%): AIS-Lay-Out-Template2
+  const bn=["AIS-Lay-Out-Template2","AIS Lay Out Template2","AIS_Lay_Out_Template2","AISLayOutTemplate2"], bc=[];
+  for(const dir of ["bg/",""]) for(const n of bn) for(const ext of ASSET_EXT) bc.push(dir+n+"."+ext);
+  const br=await Promise.all(bc.map(probeImg)); const bk=br.findIndex(r=>r);
+  if(bk>=0) BG_TEMPLATE_AIS2=encodeURI(bc[bk]);
 }
 async function resolveLogo(brand){ // logo/<แบรนด์>-logo.png เช่น logo/samsung-logo.png (รองรับตัวพิมพ์ใหญ่/เล็ก, _logo, .svg/.PNG ด้วย)
   const key=bgKey(brand); TRIED_LOGO[key]=1;
@@ -931,7 +939,7 @@ async function prepareAssets(){
   const ids=[...new Set(list.map(x=>x.imgId).filter(Boolean))].filter(id=>!TRIED_IMG[id]);
   if(!TRIED_TPL) await resolveTemplate();
   const allBr=[...new Set(list.map(x=>x.brand))];
-  const brs=(BG_TEMPLATE||(isAIS(PRICE_MODE)&&BG_TEMPLATE_AIS))?[]:allBr.filter(b=>!TRIED_BG[bgKey(b)]);
+  const brs=(BG_TEMPLATE||(PRICE_MODE==="aislockdown"&&BG_TEMPLATE_AIS)||(PRICE_MODE==="aisvat"&&BG_TEMPLATE_AIS2))?[]:allBr.filter(b=>!TRIED_BG[bgKey(b)]);
   const logoBr=(current==="ALL"?allBr:[current]).filter(b=>!TRIED_LOGO[bgKey(b)]);
   const prev=$("status").textContent;
   if(ids.length||brs.length||logoBr.length) $("status").textContent="กำลังโหลดรูป "+ids.length+" รูป…";
