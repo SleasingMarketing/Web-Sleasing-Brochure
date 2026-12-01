@@ -148,6 +148,7 @@
   .thead .pill{font-weight:600}
   .thead .pill:not(.tax){background:transparent;color:var(--thead-ink,#fff);border:1.5px solid var(--thead-ink,#fff)}
   .thead .pill.tax.vat{background:linear-gradient(180deg,#b8e65a,#2f9e44);color:#fff;border:0;padding:3px 10px}
+  .thead .badges.aisld .pill.tax.vat{background:#ef037f;color:#fff;border:0;padding:3px 10px}
   .thead .pill.tax.novat{background:linear-gradient(180deg,#ffc15a,#ee7d0e);color:#fff;border:0;padding:3px 10px}
   .card{border-radius:var(--card-r);isolation:isolate;box-shadow:none}
   .variant + .variant::before{display:none}
@@ -345,6 +346,7 @@ const THEME_PRESETS = [
   {id:"blue",   name:"ฟ้า",     cardBg:"#e6f0fb", ink:"#10243d", theadBg:"#1763ff"},
   {id:"green",  name:"เขียว",   cardBg:"#e7f3ec", ink:"#123024", theadBg:"#0b7a4b"},
   {id:"pink",   name:"ชมพู",    cardBg:"#f8e8eb", ink:"#1a1d24", theadBg:"#a41c35"},
+  {id:"aisld",  name:"AIS LockDown", cardBg:"#e9edf2", ink:"#1a1d24", theadBg:"#3a4d56", hidden:true}, // ธีมเฉพาะหน้า AIS(LockDown1%) (ไม่แสดงในปุ่มเลือกธีม)
 ];
 
 // สถานะธีมปัจจุบัน (ค่าเริ่มต้น = ขาว)
@@ -417,6 +419,7 @@ function buildThemePresets(){
   const wrap=$("themePresets"); if(!wrap) return;
   wrap.innerHTML="";
   THEME_PRESETS.forEach(p=>{
+    if(p.hidden) return;
     const b=document.createElement("button");
     b.className="chip"+(p.id===THEME.presetId?" active":"");
     b.innerHTML=`<span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${p.cardBg};border:1px solid rgba(255,255,255,.4);margin-right:5px;vertical-align:-1px"></span>${p.name}`;
@@ -499,7 +502,7 @@ const LAYOUTS={
   lockdown:   {preset:"gray",  spec:"#6d28d9", thead:"#3707aa"}, // thead = สีแถบหัวตาราง (ทับสีของธีม)
   lockdownnew:{preset:"gray",  spec:"#6d28d9", thead:"#3707aa"}, // สีเหมือน LockDown เดิมทุกอย่าง
   aisvat:     {preset:"blue",  spec:"#1763ff"},                  // AIS(Vat1%): เหมือนหน้า Vat
-  aislockdown:{preset:"gray",  spec:"#6d28d9", thead:"#3707aa"}  // AIS(LockDown1%): เหมือน LockDown (new)
+  aislockdown:{preset:"aisld", spec:"#ef037f"}                   // AIS(LockDown1%): โครงเหมือน LockDown (new) แต่สีตารางตามแบบ AIS (แถบหัวเทาอมน้ำเงิน, ความจุชมพู)
 };
 function applyLayout(mode){
   const L=LAYOUTS[mode]||LAYOUTS.vat;
@@ -658,16 +661,18 @@ $("imgInput").addEventListener("change",async(e)=>{
 const BG_CODES={honor:"3am2",huawei:"4am2",infinix:"6am2",nubia:"7am2",realme:"5am2",samsung:"2am2",
   tecno:"1am2",redmi:"8am2",xiaomi:"9am2",oppo:"10am2",vivo:"11am2",iqoo:"12am2"};
 let BG_FILES={}; // ชื่อไฟล์ (ตัดนามสกุล/เว้นวรรค/ตัวพิมพ์) -> blob url
+let BG_TEMPLATE_AIS=null; // พื้นหลังเฉพาะหน้า AIS ทั้งสอง: bg/AIS-Lay-Out-Template (ถ้าไม่มีไฟล์นี้ จะใช้ Lay-Out-Template ปกติแทน)
 let BG_TEMPLATE=null; // พื้นหลังกลางไฟล์เดียว "Lay-Out-Template" ใช้กับทุกแบรนด์
 let LOGOS={};         // แบรนด์ (ตัวพิมพ์เล็ก) -> url ไฟล์ <แบรนด์>-logo.png
 const bgNorm=t=>String(t).replace(/\.[^.]+$/,"").toLowerCase().replace(/[\s_\-]+/g,"");
 function setBgFiles(files){
   Object.values(BG_FILES).forEach(u=>URL.revokeObjectURL(u));
-  BG_FILES={}; LOGOS={}; BG_TEMPLATE=null;
+  BG_FILES={}; LOGOS={}; BG_TEMPLATE=null; BG_TEMPLATE_AIS=null;
   [...files].forEach(f=>{
     if(!/\.(png|jpe?g|webp|avif)$/i.test(f.name)) return;
     const url=URL.createObjectURL(f), st=bgNorm(f.name);
-    if(st==="layouttemplate") BG_TEMPLATE=url;                 // Lay-Out-Template
+    if(st==="aislayouttemplate") BG_TEMPLATE_AIS=url;          // AIS-Lay-Out-Template
+    else if(st==="layouttemplate") BG_TEMPLATE=url;                 // Lay-Out-Template
     else if(/.+logo$/.test(st)) LOGOS[st.slice(0,-4)]=url;      // honor-logo -> honor
     else BG_FILES[st]=url;
   });
@@ -700,6 +705,7 @@ function readBgMap(wb){
 }
 function bgWanted(brand){ return BG_SHEET_MAP[bgKey(brand)]||null; }
 function bgForBrand(brand){
+  if(isAIS(PRICE_MODE)&&BG_TEMPLATE_AIS) return BG_TEMPLATE_AIS; // หน้า AIS ใช้พื้นหลัง AIS-Lay-Out-Template
   if(BG_TEMPLATE) return BG_TEMPLATE; // มีไฟล์พื้นหลังกลาง -> ใช้ไฟล์เดียวกับทุกแบรนด์
   if(!brand||!Object.keys(BG_FILES).length) return null;
   const key=bgKey(brand);
@@ -830,7 +836,7 @@ function pageHTML(cardsHTML, updStr, lineH, brand){
     </div>
     ${logoImgHTML(brand)}
     <div class="thead">
-      <div class="badges${isLDLook(PRICE_MODE)?" ld":""}">${isLDLook(PRICE_MODE)?`<img class="ld-logo" src="${LOCKDOWN_LOGO}" alt="LockDown">`:""}<span class="pill tax ${pillLabel()==="NoVat"?"novat":"vat"}">${pillLabel()}</span><span class="pill">*${fmtRate()}%</span><span class="pill ins">รวมประกัน</span></div>
+      <div class="badges${isLDLook(PRICE_MODE)?" ld":""}${PRICE_MODE==="aislockdown"?" aisld":""}">${isLDLook(PRICE_MODE)?`<img class="ld-logo" src="${LOCKDOWN_LOGO}" alt="LockDown">`:""}<span class="pill tax ${pillLabel()==="NoVat"?"novat":"vat"}">${pillLabel()}</span><span class="pill">*${fmtRate()}%</span><span class="pill ins">รวมประกัน</span></div>
       <div></div><div>ราคา</div><div>ยอดจัด</div><div>ดาวน์</div>
       ${TERMS.map(t=>`<div>${t.l}</div>`).join("")}
     </div>
@@ -903,6 +909,11 @@ async function resolveTemplate(){ // ไฟล์พื้นหลังกล�
   for(const dir of ["bg/",""]) for(const n of names) for(const ext of ASSET_EXT) cands.push(dir+n+"."+ext);
   const res=await Promise.all(cands.map(probeImg)); const k=res.findIndex(r=>r);
   if(k>=0) BG_TEMPLATE=encodeURI(cands[k]);
+  // พื้นหลังเฉพาะ AIS (ใช้กับ AIS(Vat1%) และ AIS(LockDown1%))
+  const an=["AIS-Lay-Out-Template","AIS Lay Out Template","AIS_Lay_Out_Template","AISLayOutTemplate"], ac=[];
+  for(const dir of ["bg/",""]) for(const n of an) for(const ext of ASSET_EXT) ac.push(dir+n+"."+ext);
+  const ar=await Promise.all(ac.map(probeImg)); const ak=ar.findIndex(r=>r);
+  if(ak>=0) BG_TEMPLATE_AIS=encodeURI(ac[ak]);
 }
 async function resolveLogo(brand){ // logo/<แบรนด์>-logo.png เช่น logo/samsung-logo.png (รองรับตัวพิมพ์ใหญ่/เล็ก, _logo, .svg/.PNG ด้วย)
   const key=bgKey(brand); TRIED_LOGO[key]=1;
@@ -920,7 +931,7 @@ async function prepareAssets(){
   const ids=[...new Set(list.map(x=>x.imgId).filter(Boolean))].filter(id=>!TRIED_IMG[id]);
   if(!TRIED_TPL) await resolveTemplate();
   const allBr=[...new Set(list.map(x=>x.brand))];
-  const brs=BG_TEMPLATE?[]:allBr.filter(b=>!TRIED_BG[bgKey(b)]);
+  const brs=(BG_TEMPLATE||(isAIS(PRICE_MODE)&&BG_TEMPLATE_AIS))?[]:allBr.filter(b=>!TRIED_BG[bgKey(b)]);
   const logoBr=(current==="ALL"?allBr:[current]).filter(b=>!TRIED_LOGO[bgKey(b)]);
   const prev=$("status").textContent;
   if(ids.length||brs.length||logoBr.length) $("status").textContent="กำลังโหลดรูป "+ids.length+" รูป…";
