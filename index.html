@@ -123,7 +123,7 @@
   .drow .dv{font-weight:500}
   .tv{font-variant-numeric:tabular-nums}
 
-  .foot{flex:0 0 auto;display:flex;justify-content:space-between;align-items:flex-end;padding:7px 10px;font-size:10.5px;color:#1a1d24;gap:12px;margin-top:auto;min-height:74px}
+  .foot{flex:0 0 auto;display:flex;justify-content:space-between;align-items:flex-end;padding:7px 10px;font-size:10.5px;color:#1a1d24;gap:12px;margin-top:auto;min-height:var(--foot-min,74px)}
   .foot .cond{max-width:78%;line-height:1.35;opacity:.85}
   .foot .upd{font-weight:700;white-space:nowrap}
   .empty{text-align:center;padding:40px;color:var(--soft);background:#fff;border-radius:8px}
@@ -295,7 +295,11 @@ const BRAND_THEME={
 // ความสูง A4 - padding, และพื้นที่ header+thead+footer โดยประมาณ (px @96dpi)
 const PAGE_PAD_TOP=2, PAGE_PAD_BOT=12, HEAD_H=62, THEAD_H=30, FOOT_H=88, GAP=5, SAFETY=28;
 const PAGE_H=1123;
-const CONTENT_H = PAGE_H - PAGE_PAD_TOP - PAGE_PAD_BOT - HEAD_H - THEAD_H - FOOT_H - SAFETY;
+// พื้นที่ท้ายหน้าที่เว้นเพิ่มให้ Lay-Out-Template ตัวใหม่ (ข้อความเงื่อนไข EIR + แถบข้อความด้านล่างเริ่มที่ ~257 มม. ≈ 970px จากบนหน้า)
+// หน้า AIS ใช้พื้นหลังของตัวเอง จึงคงค่าเดิมไว้ (extra = 0)
+const FOOT_EXTRA_MAIN=40;
+function footExtra(){ return isAIS(PRICE_MODE)?0:FOOT_EXTRA_MAIN; }
+function contentH(){ return PAGE_H - PAGE_PAD_TOP - PAGE_PAD_BOT - HEAD_H - THEAD_H - FOOT_H - footExtra() - SAFETY; }
 
 // ความสูงบรรทัด (--line-h) แบบยืดหยุ่นต่อหน้า: ต่ำสุด = ค่าที่ตั้งไว้ใน CSS (:root),
 // สูงสุด = เพดานที่ยอมให้ยืด เพื่อดันการ์ดให้เต็มพื้นที่ A4 พอดี ลดที่ว่างด้านล่าง
@@ -791,11 +795,28 @@ $("brandSel").addEventListener("change",e=>{ if(!e.target.value) return; current
 const NAME_FS=20, NAME_FS_MIN=13; // NAME_FS = ขนาดสูงสุดของชื่อรุ่น (px)
 let _cv=null; try{ _cv=document.createElement("canvas").getContext("2d"); }catch(_){}
 function textW(w,fs){ try{ if(_cv){ _cv.font=`500 ${fs}px "Noto Sans Thai", sans-serif`; return _cv.measureText(w).width; } }catch(_){} return w.length*fs*0.66; }
-function fitNameFs(name){
-  const avail=gridSpec().nameW-9-12-2; // หัก padding ซ้าย/ขวาของช่องชื่อ และเส้นคั่น
-  const wmax=Math.max(0,...String(name).split(/\s+/).map(w=>textW(w,NAME_FS)));
-  return wmax<=avail ? NAME_FS : Math.max(NAME_FS_MIN, Math.floor(NAME_FS*avail/wmax*10)/10);
+// ปรับขนาดตัวอักษรชื่อรุ่น/สเปกให้พอดีความกว้างช่องชื่อ — ใหญ่สุดไม่เกินค่าปัจจุบัน (NAME_FS / SPEC_FS)
+// ลำดับ: 1) พยายามให้ได้ 1 บรรทัด (ลดได้ถึง ONE_MIN) 2) ถ้าไม่ไหว ยอมให้ 2 บรรทัด ด้วยขนาดใหญ่สุดที่ยังพอดี (ลดได้ถึง ABS_MIN) 3) สุดท้ายใช้ค่าต่ำสุด
+const SPEC_FS=15, NAME_ONE_MIN=15, SPEC_ONE_MIN=11, SPEC_FS_MIN=10;
+function wrapLines(text,fs,avail){ // นับจำนวนบรรทัดโดยจำลองการตัดคำ (คำที่ยาวเกินช่องนับเป็นหลายบรรทัด)
+  const words=String(text).split(/\s+/).filter(Boolean); if(!words.length) return 1;
+  const sp=textW(" ",fs); let lines=1, cur=0;
+  for(const w of words){
+    const ww=textW(w,fs);
+    if(ww>avail){ lines+=(cur>0?1:0)+Math.ceil(ww/avail)-1; cur=ww%avail||avail; continue; }
+    if(cur===0) cur=ww; else if(cur+sp+ww<=avail) cur+=sp+ww; else{ lines++; cur=ww; }
+  }
+  return lines;
 }
+function fitFs(text,maxFs,oneMin,absMin){
+  const avail=gridSpec().nameW-9-12-2; // หักช่องไฟซ้าย/ขวาและเส้นคั่น
+  const t=String(text).replace(/<[^>]*>/g,"");
+  for(let fs=maxFs; fs>=oneMin; fs-=0.5) if(wrapLines(t,fs,avail)<=1) return fs;
+  for(let fs=maxFs; fs>=absMin; fs-=0.5) if(wrapLines(t,fs,avail)<=2) return fs;
+  return absMin;
+}
+function fitNameFs(name){ return fitFs(name,NAME_FS,NAME_ONE_MIN,NAME_FS_MIN); }
+function fitSpecFs(spec){ return fitFs(spec,SPEC_FS,SPEC_ONE_MIN,SPEC_FS_MIN); }
 function variantRow(x){
   const spec=specPart(x.name);
   const short=baseName(x.name).replace(new RegExp("^"+x.brand+"\\s*","i"),"");
@@ -803,7 +824,7 @@ function variantRow(x){
   let down=`<div class="v-cell down">`; DOWNS.forEach(d=>down+=`<div class="drow"><span class="dp">${String(d.pct).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]))}</span><span class="dv">${fmt(x.raw[d.start])}</span></div>`); down+=`</div>`;
   let terms=""; TERMS.forEach(t=>{let c=`<div class="v-cell term">`;DOWNS.forEach(d=>c+=`<div class="tv">${fmtTerm(x.raw[d.start+t.o])}</div>`);c+=`</div>`;terms+=c;});
   return `<div class="variant">
-    <div class="v-name"><div class="brand">${x.brand}</div><div class="n"${(()=>{const fs=fitNameFs(short||x.brand);return fs<NAME_FS?` style="font-size:${fs}px"`:"";})()}>${short||x.brand}</div>${spec?`<div class="spec">${spec}</div>`:""}</div>
+    <div class="v-name"><div class="brand">${x.brand}</div><div class="n"${(()=>{const fs=fitNameFs(short||x.brand);return fs<NAME_FS?` style="font-size:${fs}px"`:"";})()}>${short||x.brand}</div>${spec?`<div class="spec"${(()=>{const fs=fitSpecFs(spec);return fs<SPEC_FS?` style="font-size:${fs}px"`:"";})()}>${spec}</div>`:""}</div>
     <div class="v-price">${fmt(x.price)}</div>${yod}${down}${terms}
   </div>`;
 }
@@ -829,7 +850,7 @@ function logoImgHTML(pageBrand){
 function pageHTML(cardsHTML, updStr, lineH, brand){
   const bgUrl = bgImage || bgForBrand(brand); // ไฟล์ที่เลือกเองมาก่อน ไม่งั้นจับคู่ตามแบรนด์
   const bgStyle = bgUrl ? `--bg-img:url('${bgUrl}');` : "";
-  const lineHStyle = lineH ? `--line-h:${lineH.toFixed(2)}px;` : "";
+  const lineHStyle = (lineH ? `--line-h:${lineH.toFixed(2)}px;` : "")+`--foot-min:${74+footExtra()}px;`;
   const themeStyle = themeVarsCSS();
   const G=gridSpec();
   return `<div class="page" style="${bgStyle}${lineHStyle}${themeStyle}--head-ink:#1a1d24;--grid:${G.thgrid};--term-fs:${G.termFs}px;--head-fs:${G.headFs}px">
@@ -876,13 +897,13 @@ function pageCardsHeightAt(cardHtmls, lineH){
 // lo เริ่มที่ LINE_H_MIN เสมอ เพราะการจัดหน้า (packing) การันตีไว้แล้วว่าพอดีที่ค่านี้
 function findLineH(cardHtmls){
   let lineH;
-  if(pageCardsHeightAt(cardHtmls, LINE_H_MAX) <= CONTENT_H){
+  if(pageCardsHeightAt(cardHtmls, LINE_H_MAX) <= contentH()){
     lineH = LINE_H_MAX; // การ์ดน้อย ยืดเต็มเพดานก็ยังพอดี
   }else{
     let lo=LINE_H_MIN, hi=LINE_H_MAX;
     for(let i=0;i<8;i++){
       const mid=(lo+hi)/2;
-      if(pageCardsHeightAt(cardHtmls, mid) <= CONTENT_H) lo=mid; else hi=mid;
+      if(pageCardsHeightAt(cardHtmls, mid) <= contentH()) lo=mid; else hi=mid;
     }
     lineH = lo;
   }
@@ -979,7 +1000,7 @@ function renderNow(){
   let pages=[[]], pageBrands=[null], used=0;
   cards.forEach(c=>{
     const add=c.h+GAP;
-    if(used+add>CONTENT_H && pages[pages.length-1].length>0){
+    if(used+add>contentH() && pages[pages.length-1].length>0){
       pages.push([]); pageBrands.push(null); used=0;
     }
     if(pageBrands[pages.length-1]==null) pageBrands[pages.length-1]=c.brand;
