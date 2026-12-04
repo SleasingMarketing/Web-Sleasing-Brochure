@@ -839,7 +839,7 @@ function pageHTML(cardsHTML, updStr, lineH, brand){
     </div>
     ${logoImgHTML(brand)}
     <div class="thead">
-      <div class="badges${isLDLook(PRICE_MODE)?" ld":""}${PRICE_MODE==="aislockdown"?" aisld":""}">${isLDLook(PRICE_MODE)?`<img class="ld-logo" src="${LOCKDOWN_LOGO}" alt="LockDown">`:""}<span class="pill tax ${pillLabel()==="NoVat"?"novat":"vat"}">${pillLabel()}</span><span class="pill">*${fmtRate()}%</span><span class="pill ins">รวมประกัน</span></div>
+      <div class="badges${isLDLook(PRICE_MODE)?" ld":""}${PRICE_MODE==="aislockdown"?" aisld":""}">${isLDLook(PRICE_MODE)?`<img class="ld-logo" src="${LOCKDOWN_LOGO}" alt="LockDown">`:""}<span class="pill tax ${pillLabel()==="NoVat"?"novat":"vat"}">${pillLabel()}</span><span class="pill">${fmtRate()}%</span><span class="pill ins">รวมประกัน</span></div>
       <div></div><div>ราคา</div><div>ยอดจัด</div><div>ดาวน์</div>
       ${TERMS.map(t=>`<div>${t.l}</div>`).join("")}
     </div>
