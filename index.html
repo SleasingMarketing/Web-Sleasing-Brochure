@@ -795,9 +795,8 @@ $("brandSel").addEventListener("change",e=>{ if(!e.target.value) return; current
 const NAME_FS=20, NAME_FS_MIN=13; // NAME_FS = ขนาดสูงสุดของชื่อรุ่น (px)
 let _cv=null; try{ _cv=document.createElement("canvas").getContext("2d"); }catch(_){}
 function textW(w,fs){ try{ if(_cv){ _cv.font=`500 ${fs}px "Noto Sans Thai", sans-serif`; return _cv.measureText(w).width; } }catch(_){} return w.length*fs*0.66; }
-// ปรับขนาดตัวอักษรชื่อรุ่น/สเปกให้พอดีความกว้างช่องชื่อ — ใหญ่สุดไม่เกินค่าปัจจุบัน (NAME_FS / SPEC_FS)
-// ลำดับ: 1) พยายามให้ได้ 1 บรรทัด (ลดได้ถึง ONE_MIN) 2) ถ้าไม่ไหว ยอมให้ 2 บรรทัด ด้วยขนาดใหญ่สุดที่ยังพอดี (ลดได้ถึง ABS_MIN) 3) สุดท้ายใช้ค่าต่ำสุด
-const SPEC_FS=15, NAME_ONE_MIN=15, SPEC_ONE_MIN=11, SPEC_FS_MIN=10;
+// ชื่อรุ่น/สเปก: ใช้ขนาดเต็ม (NAME_FS / SPEC_FS) ตราบใดที่ข้อความไม่เกิน MAX_LINES บรรทัด — เกินแล้วค่อยย่อลงทีละ 0.5px จนพอดี (ไม่ต่ำกว่าค่าต่ำสุด)
+const SPEC_FS=15, SPEC_FS_MIN=10, MAX_LINES=3;
 function wrapLines(text,fs,avail){ // นับจำนวนบรรทัดโดยจำลองการตัดคำ (คำที่ยาวเกินช่องนับเป็นหลายบรรทัด)
   const words=String(text).split(/\s+/).filter(Boolean); if(!words.length) return 1;
   const sp=textW(" ",fs); let lines=1, cur=0;
@@ -808,15 +807,14 @@ function wrapLines(text,fs,avail){ // นับจำนวนบรรทัด
   }
   return lines;
 }
-function fitFs(text,maxFs,oneMin,absMin){
+function fitFs(text,maxFs,absMin){
   const avail=gridSpec().nameW-9-12-2; // หักช่องไฟซ้าย/ขวาและเส้นคั่น
   const t=String(text).replace(/<[^>]*>/g,"");
-  for(let fs=maxFs; fs>=oneMin; fs-=0.5) if(wrapLines(t,fs,avail)<=1) return fs;
-  for(let fs=maxFs; fs>=absMin; fs-=0.5) if(wrapLines(t,fs,avail)<=2) return fs;
+  for(let fs=maxFs; fs>=absMin; fs-=0.5) if(wrapLines(t,fs,avail)<=MAX_LINES) return fs;
   return absMin;
 }
-function fitNameFs(name){ return fitFs(name,NAME_FS,NAME_ONE_MIN,NAME_FS_MIN); }
-function fitSpecFs(spec){ return fitFs(spec,SPEC_FS,SPEC_ONE_MIN,SPEC_FS_MIN); }
+function fitNameFs(name){ return fitFs(name,NAME_FS,NAME_FS_MIN); }
+function fitSpecFs(spec){ return fitFs(spec,SPEC_FS,SPEC_FS_MIN); }
 function variantRow(x){
   const spec=specPart(x.name);
   const short=baseName(x.name).replace(new RegExp("^"+x.brand+"\\s*","i"),"");
