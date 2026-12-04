@@ -796,7 +796,8 @@ const NAME_FS=20, NAME_FS_MIN=13; // NAME_FS = ขนาดสูงสุดข
 let _cv=null; try{ _cv=document.createElement("canvas").getContext("2d"); }catch(_){}
 function textW(w,fs){ try{ if(_cv){ _cv.font=`500 ${fs}px "Noto Sans Thai", sans-serif`; return _cv.measureText(w).width; } }catch(_){} return w.length*fs*0.66; }
 // ชื่อรุ่น/สเปก: ใช้ขนาดเต็ม (NAME_FS / SPEC_FS) ตราบใดที่ข้อความไม่เกิน MAX_LINES บรรทัด — เกินแล้วค่อยย่อลงทีละ 0.5px จนพอดี (ไม่ต่ำกว่าค่าต่ำสุด)
-const SPEC_FS=15, SPEC_FS_MIN=10, MAX_LINES=3;
+const SPEC_FS=15, MAX_LINES=3;
+const NAME_TIERS=[20,17,14], SPEC_TIERS=[15,13,11]; // ขนาดที่อนุญาตเท่านั้น (ใหญ่ → เล็ก) ชื่อ/สเปกจะอยู่แค่ 3 ระดับนี้ ไม่ย่อเป็นเลขอื่น
 function wrapLines(text,fs,avail){ // นับจำนวนบรรทัดโดยจำลองการตัดคำ (คำที่ยาวเกินช่องนับเป็นหลายบรรทัด)
   const words=String(text).split(/\s+/).filter(Boolean); if(!words.length) return 1;
   const sp=textW(" ",fs); let lines=1, cur=0;
@@ -807,14 +808,14 @@ function wrapLines(text,fs,avail){ // นับจำนวนบรรทัด
   }
   return lines;
 }
-function fitFs(text,maxFs,absMin){
+function fitFs(text,tiers){ // เลือกระดับที่ใหญ่ที่สุดที่ข้อความยังไม่เกิน MAX_LINES บรรทัด ถ้าไม่มีระดับไหนพอ ใช้ระดับเล็กสุด
   const avail=gridSpec().nameW-9-12-2; // หักช่องไฟซ้าย/ขวาและเส้นคั่น
   const t=String(text).replace(/<[^>]*>/g,"");
-  for(let fs=maxFs; fs>=absMin; fs-=0.5) if(wrapLines(t,fs,avail)<=MAX_LINES) return fs;
-  return absMin;
+  for(const fs of tiers) if(wrapLines(t,fs,avail)<=MAX_LINES) return fs;
+  return tiers[tiers.length-1];
 }
-function fitNameFs(name){ return fitFs(name,NAME_FS,NAME_FS_MIN); }
-function fitSpecFs(spec){ return fitFs(spec,SPEC_FS,SPEC_FS_MIN); }
+function fitNameFs(name){ return fitFs(name,NAME_TIERS); }
+function fitSpecFs(spec){ return fitFs(spec,SPEC_TIERS); }
 function variantRow(x){
   const spec=specPart(x.name);
   const short=baseName(x.name).replace(new RegExp("^"+x.brand+"\\s*","i"),"");
