@@ -520,6 +520,18 @@ function applyLayout(mode){
   syncThemeInputs();
   [...document.querySelectorAll("#themePresets .chip")].forEach((c,n)=>c.classList.toggle("active",THEME_PRESETS[n]&&THEME_PRESETS[n].id===p.id));
 }
+const normName=v=>String(v==null?"":v).trim().replace(/\s+/g," ").toLowerCase();
+function aisOnlyNames(){ // ชุดชื่อสินค้าที่ทำเครื่องหมาย AIS Only ในชีต Product Price (ชื่ออยู่คอลัมน์ A)
+  const set=new Set(), ws=findSheet(WB,/^\s*product\s*price\s*$/i); if(!ws) return set;
+  const rg=XLSX.utils.decode_range(ws["!ref"]||"A1:A1"); rg.s.r=0; rg.s.c=0;
+  const a=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:null,range:rg});
+  let col=-1, hr=-1;
+  for(const h of [0,1]){ col=(a[h]||[]).findIndex(c=>/ais\s*only|เฉพาะ\s*ais|ais\s*เท่านั้น/i.test(String(c||""))); if(col>=0){ hr=h; break; } }
+  if(col<0) return set;
+  const marked=v=>{ if(v==null) return false; const t=String(v).trim().toLowerCase(); return t!==""&&!["-","0","no","n","false","ไม่","ไม่ใช่"].includes(t); };
+  for(let i=hr+1;i<a.length;i++){ const r=a[i]; if(r&&r[0]!=null&&marked(r[col])) set.add(normName(r[0])); }
+  return set;
+}
 function loadSheetData(mode, keepBrand){
   applyLayout(mode);
   DOWNS=DOWNS_SETS[mode]||DOWNS_SETS.vat;
@@ -551,7 +563,14 @@ function loadSheetData(mode, keepBrand){
     v=v==null?"":String(v).trim();
     return {pct:v||d.pct, start:d.start};
   });
-  const body=aoa.slice(HEADER_ROWS).filter(r=>r&&String(r[0]||"").trim());
+  let body=aoa.slice(HEADER_ROWS).filter(r=>r&&String(r[0]||"").trim());
+  // สินค้า "เฉพาะ AIS": ที่ชีต Product Price ใส่หัวคอลัมน์ "AIS Only" (หรือ "เฉพาะ AIS" / "AIS เท่านั้น") แล้วพิมพ์เครื่องหมาย เช่น x ที่แถวสินค้านั้น
+  // โหมดที่ไม่ใช่ AIS จะข้ามสินค้าที่ชื่อตรงกับแถวที่มีเครื่องหมาย (เทียบชื่อ ไม่สนช่องว่างซ้ำ/ตัวพิมพ์เล็กใหญ่) · หน้า AIS ไม่กรอง · ไม่มีคอลัมน์หรือไม่มีชีต Product Price = ไม่กรองอะไร
+  let aisSkipped=0;
+  if(!isAIS(mode)){
+    const only=aisOnlyNames();
+    if(only.size){ const before=body.length; body=body.filter(r=>!only.has(normName(r[0]))); aisSkipped=before-body.length; }
+  }
   ROWS=body.map(r=>({
     name:String(r[0]).trim(), price:r[1],
     imgId:r[2]!=null?String(r[2]).trim():"",
@@ -563,7 +582,7 @@ function loadSheetData(mode, keepBrand){
   current=(keepBrand&&(current==="ALL"||brands.includes(current)))?current:(brands[0]||"ALL");
   buildFilters();
   $("rateView").textContent=fmtRate()+"%";
-  $("status").textContent="["+modeLabel()+"] โหลด "+ROWS.length+" รุ่น · "+brands.length+" แบรนด์ · อัตรา "+fmtRate()+"%";
+  $("status").textContent="["+modeLabel()+"] โหลด "+ROWS.length+" รุ่น · "+brands.length+" แบรนด์ · อัตรา "+fmtRate()+"%"+(aisSkipped?" · ข้ามสินค้าเฉพาะ AIS "+aisSkipped+" รายการ":"");
   render();
 }
 
