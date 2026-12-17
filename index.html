@@ -1124,8 +1124,8 @@ async function saveImages(){
 $("saveImgBtn").addEventListener("click",saveImages);
 
 // ===== PNG แบบใหม่: ให้ตัวเรนเดอร์ของเบราว์เซอร์วาดเอง (SVG foreignObject) เพื่อให้ใกล้เคียง PDF =====
-// ขั้นตอน: โคลนหน้า → คัดลอกสไตล์ที่คำนวณแล้วของทุกองค์ประกอบ (รวม ::before/::after) → ฝังรูป/พื้นหลัง/ฟอนต์เป็นข้อมูลในไฟล์ → วาดลง canvas
-let FONT_CSS_CACHE=null; const DATAURL_CACHE=new Map(); let _sbx=null; const _defCache={};
+// ขั้นตอน: โคลนหน้า + ใส่ CSS ชุดเดียวกับหน้าเว็บ → ฝังรูป/พื้นหลัง/ฟอนต์เป็นข้อมูลในไฟล์ → วาดลง canvas
+let FONT_CSS_CACHE=null; const DATAURL_CACHE=new Map();
 function blobToDataURL(b){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(b); }); }
 async function urlToDataURL(url){
   if(!url||/^data:/i.test(url)) return url;
@@ -1149,43 +1149,36 @@ async function buildFontCSS(){ // ฝังฟอนต์ Noto Sans Thai (ช�
   }
   FONT_CSS_CACHE=out.join("\n"); return FONT_CSS_CACHE;
 }
-function defaultStyleFor(tag){ // สไตล์เริ่มต้นของแท็กนั้นในหน้าเปล่า ใช้เทียบเพื่อคัดลอกเฉพาะค่าที่ต่างจากค่าเริ่มต้น (ไฟล์เล็กลงมาก)
-  if(_defCache[tag]) return _defCache[tag];
-  if(!_sbx){ _sbx=document.createElement("iframe"); _sbx.style.cssText="position:fixed;left:-9999px;top:0;width:0;height:0;border:0;visibility:hidden"; document.body.appendChild(_sbx); _sbx.contentDocument.open(); _sbx.contentDocument.write("<!doctype html><html><body></body></html>"); _sbx.contentDocument.close(); }
-  const d=_sbx.contentDocument, el=d.createElement(tag); d.body.appendChild(el);
-  const cs=_sbx.contentWindow.getComputedStyle(el), o={};
-  for(const p of cs) o[p]=cs.getPropertyValue(p);
-  d.body.removeChild(el); _defCache[tag]=o; return o;
+// หน้า → รูป: ใส่ CSS ของหน้าเว็บ "ชุดเดียวกัน" ลงไปทั้งก้อน (แทนที่จะคัดลอกสไตล์ทีละองค์ประกอบ) เพื่อให้ nth-child, ::before/::after และตัวแปรสี ทำงานเหมือนหน้าจริง
+function pngPageCss(fontCss){
+  const css=[...document.querySelectorAll("style")].map(s=>s.textContent).join("\n")
+    .replace(/:root/g,".pngroot").replace(/(^|[\s,}])body\s*\{/g,"$1.pngroot{");
+  return fontCss+"\n"+css+"\n.pngroot .page{margin:0!important;box-shadow:none!important;border-radius:0!important;transform:none!important}";
 }
-function diffStyle(cs,def){ let s=""; for(const p of cs){ const v=cs.getPropertyValue(p); if(v!==def[p]) s+=p+":"+v+";"; } return s; }
 async function pageToPngBlob(page,scale,fontCss){
   const W=Math.round(page.offsetWidth), H=Math.round(page.offsetHeight);
-  const clone=page.cloneNode(true), pairs=[];
-  (function walk(o,c){ if(o.nodeType!==1) return; pairs.push([o,c]); for(let i=0;i<o.children.length;i++) walk(o.children[i],c.children[i]); })(page,clone);
-  const styleOf=new Map(), pseudoCss=[]; let pz=0;
-  for(const [o,c] of pairs){
-    const tag=o.tagName.toLowerCase(); if(tag==="script"||tag==="style") { c.remove?.(); continue; }
-    let css=diffStyle(getComputedStyle(o),defaultStyleFor(tag));
-    if(o===page) css+="margin:0;box-shadow:none;border-radius:0;transform:none;";
-    styleOf.set(c,css);
-    for(const ps of ["::before","::after"]){ // ส่วนที่สร้างด้วย CSS (เส้นคั่น แถบสลับแถว) ต้องคัดลอกแยก
-      const pcs=getComputedStyle(o,ps), ct=pcs.getPropertyValue("content");
-      if(!ct||ct==="none"||ct==="normal") continue;
-      const cls="pz"+(pz++); c.classList.add(cls);
-      pseudoCss.push("."+cls+ps+"{"+diffStyle(pcs,defaultStyleFor("div"))+"content:"+ct+";}");
-    }
-    if(tag==="img"){ const src=o.currentSrc||o.src; c.removeAttribute("srcset"); c.removeAttribute("loading"); let du; try{ du=await urlToDataURL(src); }catch(_){ du="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="; } c.setAttribute("src",du); } // รูปที่โหลดไม่ได้ (เช่นไม่มีไฟล์) → ใช้พิกเซลโปร่งใสแทน ไม่ให้ทั้งงานล้ม
+  const wrap=document.createElement("div"); wrap.className="pngroot";
+  // ตัวแปรสีที่ JS ตั้งไว้บน <html> (ธีม สีสเปก แถบ ฯลฯ) ย้ายมาไว้บนกล่องห่อ
+  wrap.style.cssText=document.documentElement.style.cssText+";width:"+W+"px;height:"+H+"px;overflow:hidden;position:relative;background:#fff";
+  const clone=page.cloneNode(true); wrap.appendChild(clone);
+  const st=document.createElement("style"); st.textContent=pngPageCss(fontCss); wrap.insertBefore(st,clone);
+  // รูปทุกใบและ url(...) ในสไตล์ inline (เช่นพื้นหลังของหน้า) → data URL เพื่อให้ฝังอยู่ในไฟล์
+  const abs=u=>{ try{ return new URL(u,document.baseURI).href; }catch(_){ return u; } };
+  const reU=/url\(\s*["']?([^"')]+)["']?\s*\)/g, urls=new Set();
+  const els=[...wrap.querySelectorAll("*")].concat([wrap]);
+  for(const el of els){ const t=el.getAttribute&&el.getAttribute("style"); if(t){ let m; reU.lastIndex=0; while((m=reU.exec(t))) if(!/^data:/i.test(m[1])) urls.add(m[1]); } }
+  const map=new Map();
+  await Promise.all([...urls].map(async u=>{ try{ map.set(u,await urlToDataURL(abs(u))); }catch(_){} }));
+  for(const el of els){ const t=el.getAttribute&&el.getAttribute("style"); if(t&&t.includes("url(")) el.setAttribute("style",t.replace(reU,(all,u)=>map.has(u)?'url("'+map.get(u)+'")':all)); }
+  const GIF="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==";
+  const origImgs=[...page.querySelectorAll("img")], cloneImgs=[...clone.querySelectorAll("img")];
+  for(let i=0;i<cloneImgs.length;i++){ // รูปที่โหลดไม่ได้ → พิกเซลโปร่งใสแทน ไม่ให้ทั้งงานล้ม
+    const im=cloneImgs[i], src=(origImgs[i]&&(origImgs[i].currentSrc||origImgs[i].src))||im.src;
+    im.removeAttribute("srcset"); im.removeAttribute("loading");
+    let du; try{ du=await urlToDataURL(src); }catch(_){ du=GIF; } im.setAttribute("src",du);
   }
-  // พื้นหลังที่เป็น url(...) (เช่นเทมเพลตพื้นหลังของหน้า) → data URL
-  const urls=new Set(); const reU=/url\(\s*["']?([^"')]+)["']?\s*\)/g;
-  const scan=t=>{ let m; reU.lastIndex=0; while((m=reU.exec(t))) if(!/^data:/i.test(m[1])) urls.add(m[1]); };
-  for(const css of styleOf.values()) scan(css); pseudoCss.forEach(scan);
-  const map=new Map(); await Promise.all([...urls].map(async u=>{ try{ map.set(u,await urlToDataURL(u)); }catch(_){} }));
-  const rep=t=>t.replace(reU,(all,u)=>map.has(u)?'url("'+map.get(u)+'")':all);
-  for(const [c,css] of styleOf) c.setAttribute("style",rep(css));
-  const html=new XMLSerializer().serializeToString(clone);
-  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><foreignObject x="0" y="0" width="100%" height="100%">'
-    +'<div xmlns="http://www.w3.org/1999/xhtml" style="width:'+W+'px;height:'+H+'px;overflow:hidden;background:#fff"><style><![CDATA['+fontCss+"\n"+rep(pseudoCss.join("\n"))+']]></style>'+html+'</div></foreignObject></svg>';
+  const html=new XMLSerializer().serializeToString(wrap);
+  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+W+'" height="'+H+'" viewBox="0 0 '+W+' '+H+'"><foreignObject x="0" y="0" width="100%" height="100%">'+html+'</foreignObject></svg>';
   const img=new Image(); img.decoding="sync";
   await new Promise((res,rej)=>{ img.onload=res; img.onerror=()=>rej(new Error("วาดหน้าเป็นรูปไม่สำเร็จ (SVG)")); img.src="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg); });
   await new Promise(r=>setTimeout(r,60));
