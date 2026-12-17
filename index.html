@@ -218,7 +218,7 @@
     </div>
   </div>
   <div class="hrow" id="ldRow" style="display:none"><span class="hl">ไฟล์โปร:</span><label class="hpill hbtn alt" style="cursor:pointer">📂 เลือกไฟล์ LockDown (.xlsx)<input type="file" id="ldInput" accept=".xlsx,.xls" hidden></label><span class="hstatus" id="ldName" style="margin:0"></span></div>
-  <div class="hrow"><span class="hl">บันทึก:</span><button class="hpill hbtn" id="printPdfBtn" type="button">🖨️ พิมพ์ / บันทึก PDF</button><button class="hpill hbtn alt" id="saveImgBtn" type="button">💾 บันทึกเป็นรูป (PNG)</button><button class="hpill hbtn alt" id="saveImgBtn2" type="button">🖼️ PNG แบบใหม่ (ทดลอง)</button></div>
+  <div class="hrow"><span class="hl">บันทึก:</span><button class="hpill hbtn" id="printPdfBtn" type="button">🖨️ พิมพ์ / บันทึก PDF</button><button class="hpill hbtn alt" id="saveImgBtn" type="button">💾 บันทึกเป็นรูป (PNG)</button></div>
   <div class="hstatus status" id="status">กำลังโหลดข้อมูล…</div>
 </div>
 
@@ -1088,42 +1088,8 @@ async function loadGoogleSheet(){
   return wb;
 }
 
-// ===== บันทึกโบรชัวร์เป็นรูป PNG (หน้าละ 1 ไฟล์) =====
-const H2C_SRC="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
-function loadScriptOnce(src){return new Promise((res,rej)=>{const e=document.createElement("script");e.src=src;e.onload=res;e.onerror=()=>rej(new Error("โหลดตัวสร้างรูปไม่สำเร็จ"));document.head.appendChild(e);});}
-async function saveImages(){
-  const btn=$("saveImgBtn"), old=btn.textContent;
-  const pages=[...document.querySelectorAll("#output .page")].filter(p=>p.querySelector(".card"));
-  if(!pages.length){ alert("ยังไม่มีโบรชัวร์ให้บันทึก (รอข้อมูลโหลดก่อน)"); return; }
-  btn.disabled=true;
-  try{
-    if(!window.html2canvas) await loadScriptOnce(H2C_SRC);
-    await ensureFonts();
-    await Promise.all([...document.images].map(im=>im.complete?1:new Promise(r=>{im.onload=im.onerror=r;})));
-    const scale=/Mobi|Android/i.test(navigator.userAgent)?2:3;
-    const base="brochure-"+(current==="ALL"?"all":bgKey(current))+"-"+PRICE_MODE;
-    for(let i=0;i<pages.length;i++){
-      btn.textContent="กำลังสร้างรูป "+(i+1)+"/"+pages.length+" …";
-      const cv=await html2canvas(pages[i],{
-        scale, useCORS:true, backgroundColor:"#ffffff", logging:false, scrollX:0, scrollY:-window.scrollY,
-        onclone:(doc)=>{ const st=doc.createElement("style");
-          st.textContent=".card{position:relative;z-index:0}.page{box-shadow:none!important;border-radius:0!important;margin:0!important}";
-          doc.head.appendChild(st); }
-      });
-      await new Promise(res=>cv.toBlob(b=>{
-        const a=document.createElement("a"); a.href=URL.createObjectURL(b);
-        a.download=base+(pages.length>1?"-p"+(i+1):"")+".png";
-        document.body.appendChild(a); a.click(); a.remove();
-        setTimeout(()=>URL.revokeObjectURL(a.href),4000); res();
-      },"image/png"));
-      await new Promise(r=>setTimeout(r,400)); // เว้นจังหวะให้เบราว์เซอร์รับดาวน์โหลดหลายไฟล์
-    }
-  }catch(e){ alert("บันทึกรูปไม่สำเร็จ: "+e.message); }
-  finally{ btn.disabled=false; btn.textContent=old; }
-}
-$("saveImgBtn").addEventListener("click",saveImages);
+// ===== บันทึกโบรชัวร์เป็นรูป PNG (หน้าละ 1 ไฟล์) — ให้เบราว์เซอร์วาดเอง (SVG foreignObject) เพื่อให้ตรงกับหน้าจอ/PDF =====
 
-// ===== PNG แบบใหม่: ให้ตัวเรนเดอร์ของเบราว์เซอร์วาดเอง (SVG foreignObject) เพื่อให้ใกล้เคียง PDF =====
 // ขั้นตอน: โคลนหน้า + ใส่ CSS ชุดเดียวกับหน้าเว็บ → ฝังรูป/พื้นหลัง/ฟอนต์เป็นข้อมูลในไฟล์ → วาดลง canvas
 let FONT_CSS_CACHE=null; const DATAURL_CACHE=new Map();
 function blobToDataURL(b){ return new Promise((res,rej)=>{ const r=new FileReader(); r.onload=()=>res(r.result); r.onerror=rej; r.readAsDataURL(b); }); }
@@ -1187,8 +1153,8 @@ async function pageToPngBlob(page,scale,fontCss){
   ctx.drawImage(img,0,0,cv.width,cv.height);
   return await new Promise((res,rej)=>cv.toBlob(b=>b?res(b):rej(new Error("สร้างไฟล์รูปไม่สำเร็จ")),"image/png"));
 }
-async function saveImagesHQ(){
-  const btn=$("saveImgBtn2"), old=btn.textContent;
+async function saveImagesPng(){
+  const btn=$("saveImgBtn"), old=btn.textContent;
   const pages=[...document.querySelectorAll("#output .page")].filter(p=>p.querySelector(".card"));
   if(!pages.length){ alert("ยังไม่มีหน้าที่จะบันทึก (เลือกแบรนด์ก่อน)"); return; }
   btn.disabled=true;
@@ -1203,16 +1169,16 @@ async function saveImagesHQ(){
       btn.textContent="กำลังสร้างรูป "+(i+1)+"/"+pages.length+" …";
       const blob=await pageToPngBlob(pages[i],scale,fontCss);
       const a=document.createElement("a"); a.href=URL.createObjectURL(blob);
-      a.download=base+(pages.length>1?"-p"+(i+1):"")+"-new.png";
+      a.download=base+(pages.length>1?"-p"+(i+1):"")+".png";
       document.body.appendChild(a); a.click(); a.remove();
       setTimeout(()=>URL.revokeObjectURL(a.href),4000);
       await new Promise(r=>setTimeout(r,400));
     }
-  }catch(e){ alert("บันทึกรูปแบบใหม่ไม่สำเร็จ: "+e.message+"\n(ลองปุ่มบันทึกเป็นรูป (PNG) แบบเดิมแทนได้)"); }
+  }catch(e){ alert("บันทึกรูปไม่สำเร็จ: "+e.message+"\n(แนะนำให้เปิดด้วย Chrome หรือ Edge ผ่านลิงก์เว็บที่โฮสต์ไว้ หรือใช้ปุ่มพิมพ์ / บันทึก PDF แทน)"); }
   finally{ btn.disabled=false; btn.textContent=old; }
 }
 
-$("saveImgBtn2").addEventListener("click",saveImagesHQ);
+$("saveImgBtn").addEventListener("click",saveImagesPng);
 $("printPdfBtn").addEventListener("click",async()=>{
   if(!document.querySelector("#output .card")){ alert("ยังไม่มีโบรชัวร์ให้พิมพ์ (รอข้อมูลโหลดก่อน)"); return; }
   await ensureFonts();
