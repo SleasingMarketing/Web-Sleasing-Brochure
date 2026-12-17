@@ -295,10 +295,10 @@ const BRAND_THEME={
 // ความสูง A4 - padding, และพื้นที่ header+thead+footer โดยประมาณ (px @96dpi)
 const PAGE_PAD_TOP=2, PAGE_PAD_BOT=12, HEAD_H=62, THEAD_H=30, FOOT_H=88, GAP=5, SAFETY=28;
 const PAGE_H=1123;
-// พื้นที่ท้ายหน้าที่เว้นเพิ่มให้ Lay-Out-Template ตัวใหม่ (ข้อความเงื่อนไข EIR + แถบข้อความด้านล่างเริ่มที่ ~257 มม. ≈ 970px จากบนหน้า)
-// หน้า AIS ใช้พื้นหลังของตัวเอง จึงคงค่าเดิมไว้ (extra = 0)
+// พื้นที่ท้ายหน้าที่เว้นเพิ่มให้พื้นหลังตัวใหม่ (ข้อความเงื่อนไข EIR + แถบข้อความด้านล่างเริ่มที่ ~257 มม. ≈ 970px จากบนหน้า)
+// ใช้กับทุกหน้า รวมหน้า AIS ด้วย (พื้นหลัง AIS มีข้อความท้ายหน้าตำแหน่งเดียวกัน)
 const FOOT_EXTRA_MAIN=40;
-function footExtra(){ return isAIS(PRICE_MODE)?0:FOOT_EXTRA_MAIN; }
+function footExtra(){ return FOOT_EXTRA_MAIN; }
 function contentH(){ return PAGE_H - PAGE_PAD_TOP - PAGE_PAD_BOT - HEAD_H - THEAD_H - FOOT_H - footExtra() - SAFETY; }
 
 // ความสูงบรรทัด (--line-h) แบบยืดหยุ่นต่อหน้า: ต่ำสุด = ค่าที่ตั้งไว้ใน CSS (:root),
